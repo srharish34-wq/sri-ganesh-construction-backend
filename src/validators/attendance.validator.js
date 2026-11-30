@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 import { ATTENDANCE_STATUS_LIST } from '../config/constants.js';
 import {
@@ -6,10 +7,11 @@ import {
 } from './common.validator.js';
 
 /*
-  The check-in time and the date are set by the SERVER, so they are not
-  accepted from the app. The phone only sends its GPS reading.
-  GPS is optional so that "location denied" can still be recorded, but the
-  record is then flagged as an exception for review.
+  The check-in time and date are set by the SERVER.
+  The app sends GPS details, a readable address and a selfie reference.
+
+  GPS is optional so that location-denied cases can still be recorded.
+  The selfie is required for self-service check-in and check-out.
 */
 const gpsBody = z
   .object({
@@ -17,6 +19,10 @@ const gpsBody = z
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     accuracyMeters: z.number().min(0).max(100000).optional(),
+    address: optional(z.string().trim().max(500)),
+    selfie: z.object({
+      publicId: z.string().trim().min(1).max(500),
+    }),
     notes: optional(z.string().trim().max(300)),
   })
   .refine((d) => (d.latitude === undefined) === (d.longitude === undefined), {
@@ -107,7 +113,7 @@ export const listAttendanceSchema = z.object({
     userId: objectId.optional(),
     from: dateKey.optional(),
     to: dateKey.optional(),
-    flagged: boolQuery.optional(), // only exceptions
+    flagged: boolQuery.optional(),
     disputed: boolQuery.optional(),
     status: z.enum(ATTENDANCE_STATUS_LIST).optional(),
   }),

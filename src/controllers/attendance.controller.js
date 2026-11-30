@@ -1,3 +1,5 @@
+import Media from '../models/Media.js';
+import * as mediaService from '../services/media.service.js';
 import Attendance from '../models/Attendance.js';
 import Project from '../models/Project.js';
 import ProjectAssignment from '../models/ProjectAssignment.js';
@@ -19,7 +21,9 @@ const populateRecord = (query) =>
   query
     .populate('user', 'name role trade')
     .populate('project', 'projectCode name')
-    .populate('recordedBy', 'name role');
+    .populate('recordedBy', 'name role')
+    .populate('checkIn.selfieMedia', 'project cloudinary isDeleted')
+    .populate('checkOut.selfieMedia', 'project cloudinary isDeleted');
 
 function assertCanPunch(user) {
   if (user.role !== ROLES.ENGINEER && user.role !== ROLES.WORKER) {
@@ -47,12 +51,54 @@ const staffOnly = (req) => {
 
 const summarise = (issues) => issues.join(' ').slice(0, 300);
 
+function shapeAttendanceRecord(record) {
+  if (!record) return null;
+
+  const data = record.toObject
+    ? record.toObject()
+    : record;
+
+  const projectId = String(data.project?._id ?? data.project);
+
+  for (const key of ['checkIn', 'checkOut']) {
+    const punch = data[key];
+
+    if (!punch) continue;
+
+    const media = punch.selfieMedia;
+
+    if (
+      !media ||
+      media.isDeleted ||
+      String(media.project) !== projectId
+    ) {
+      punch.selfieMedia = null;
+      continue;
+    }
+
+    const urls = mediaService.deliveryUrls(media);
+
+    punch.selfieMedia = {
+      thumbUrl: urls.thumb,
+      url: urls.full,
+    };
+  }
+
+  return data;
+}
+
 // GET /attendance/today?projectId=...   (route uses projectAccess({ from: 'query' }))
 export const getToday = asyncHandler(async (req, res) => {
   assertCanPunch(req.user);
-  const record = await populateRecord(
-    Attendance.findOne({ project: req.project._id, user: req.user._id, dateKey: todayKeyIST() })
-  );
+ const populatedRecord = await populateRecord(
+  Attendance.findOne({
+    project: req.project._id,
+    user: req.user._id,
+    dateKey: todayKeyIST(),
+  })
+);
+
+const record = shapeAttendanceRecord(populatedRecord);
   res.json({ success: true, data: { dateKey: todayKeyIST(), record } });
 });
 
@@ -77,7 +123,16 @@ export const checkIn = asyncHandler(async (req, res) => {
     );
   }
 
-  const { punch, issues } = evaluatePunch(project, req.body);
+const selfie = await createAttendanceSelfie(
+  project._id,
+  user._id,
+  req.body.selfie.publicId
+);
+
+const { punch, issues } = evaluatePunch(project, {
+  ...req.body,
+  selfieMedia: selfie._id,
+});
   let record;
   try {
     record = await Attendance.create({
@@ -122,7 +177,16 @@ export const checkOut = asyncHandler(async (req, res) => {
     throw new ApiError(409, 'This record is confirmed. Ask your engineer to correct it.');
   }
 
-  const { punch, issues } = evaluatePunch(req.project, req.body);
+  const selfie = await createAttendanceSelfie(
+  req.project._id,
+  req.user._id,
+  req.body.selfie.publicId
+);
+
+const { punch, issues } = evaluatePunch(req.project, {
+  ...req.body,
+  selfieMedia: selfie._id,
+});
   record.checkOut = punch;
   if (req.body.notes) record.notes = req.body.notes;
   if (issues.length) {
@@ -270,7 +334,12 @@ export const listAttendance = asyncHandler(async (req, res) => {
     populateRecord(Attendance.find(filter).sort({ dateKey: -1, _id: -1 }).skip(paging.skip).limit(paging.limit)),
     Attendance.countDocuments(filter),
   ]);
-  res.json({ success: true, data: buildPage(items, total, paging) });
+  const shapedItems = items.map(shapeAttendanceRecord);
+
+res.json({
+  success: true,
+  data: buildPage(shapedItems, total, paging),
+});
 });
 
 /*
@@ -384,3 +453,62 @@ export const resolveDispute = asyncHandler(async (req, res) => {
   });
   res.json({ success: true, data: record });
 });
+
+
+
+async function createAttendanceSelfie(projectId, userId, publicId) {
+  const expectedPrefix = `sgc/projects/${projectId}/`;
+
+  if (
+    typeof publicId !== 'string' ||
+    !publicId.startsWith(expectedPrefix)
+  ) {
+    throw new ApiError(400, 'Invalid attendance selfie upload');
+  }
+
+  // Verify the image exists in authenticated Cloudinary storage.
+  const asset = await mediaService.verifyUpload(publicId, 'image');
+  if (!asset.bytes || asset.bytes > 5 * 1024 * 1024) {
+  throw new ApiError(400, 'Attendance selfie must be smaller than 5 MB');
+}
+
+if (
+  !asset.width ||
+  !asset.height ||
+  asset.width < 200 ||
+  asset.height < 200
+) {
+  throw new ApiError(400, 'Invalid attendance selfie dimensions');
+}
+
+  if (
+    asset.public_id !== publicId ||
+    asset.resource_type !== 'image' ||
+    asset.type !== 'authenticated' ||
+    !asset.secure_url
+  ) {
+    throw new ApiError(400, 'The attendance selfie could not be verified');
+  }
+
+  // Save the verified image as private attendance media.
+  const media = await Media.create({
+    project: projectId,
+    uploadedBy: userId,
+    type: 'image',
+    category: 'other',
+    description: 'Attendance selfie',
+    cloudinary: {
+      publicId: asset.public_id,
+      resourceType: asset.resource_type,
+      deliveryType: 'authenticated',
+      format: asset.format,
+      bytes: asset.bytes,
+      width: asset.width,
+      height: asset.height,
+    },
+    secureUrl: asset.secure_url,
+    isCustomerVisible: false,
+  });
+
+  return media;
+}

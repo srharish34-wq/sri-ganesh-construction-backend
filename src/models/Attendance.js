@@ -16,8 +16,23 @@ const punchSchema = new Schema(
     latitude: { type: Number, min: -90, max: 90 },
     longitude: { type: Number, min: -180, max: 180 },
     accuracyMeters: { type: Number, min: 0 },
+
+    // Readable address obtained from GPS
+    address: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+
+    // Private selfie stored in the Media collection
+    selfieMedia: {
+      type: Schema.Types.ObjectId,
+      ref: 'Media',
+    },
+
     distanceFromSiteMeters: { type: Number, min: 0 },
-    // null = could not be checked (no GPS, or site location not set)
+
+    // null = could not be checked
     withinRadius: { type: Boolean, default: null },
   },
   { _id: false }
