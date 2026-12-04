@@ -30,12 +30,24 @@ async function sendPushNotifications(userIds, payload) {
     const chunks = expo.chunkPushNotifications(messages);
 
     for (const chunk of chunks) {
-      try {
-        await expo.sendPushNotificationsAsync(chunk);
-      } catch (error) {
-        console.error('Push notification sending failed:', error.message);
+  try {
+    const tickets = await expo.sendPushNotificationsAsync(chunk);
+
+tickets.forEach((ticket) => {
+        if (ticket.status === 'error') {
+        console.error(
+          'Expo push error:',
+          ticket.message,
+          ticket.details
+        );
+      } else {
+        console.log('Expo push accepted:', ticket.id);
       }
-    }
+    });
+  } catch (error) {
+    console.error('Push notification sending failed:', error.message);
+  }
+}
   } catch (error) {
     console.error('Push notification service failed:', error.message);
   }
