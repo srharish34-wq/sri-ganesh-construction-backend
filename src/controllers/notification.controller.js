@@ -1,5 +1,7 @@
+
 import mongoose from 'mongoose';
 import Notification from '../models/Notification.js';
+import DeviceToken from '../models/DeviceToken.js';
 import { NOTIFICATION_TYPE_LIST } from '../config/constants.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -62,4 +64,52 @@ export const deleteNotification = asyncHandler(async (req, res) => {
   const result = await Notification.deleteOne(mine(req, { _id: req.params.id }));
   if (result.deletedCount === 0) throw new ApiError(404, 'Notification not found');
   res.json({ success: true, message: 'Notification removed' });
+});
+
+
+export const registerDeviceToken = asyncHandler(async (req, res) => {
+  const { token, platform } = req.body;
+
+  if (typeof token !== 'string' || !token.trim()) {
+    throw new ApiError(400, 'Valid device token is required');
+  }
+
+  if (!['android', 'ios'].includes(platform)) {
+    throw new ApiError(400, 'Platform must be android or ios');
+  }
+
+  await DeviceToken.findOneAndUpdate(
+    { token: token.trim() },
+    {
+      $set: {
+        user: req.user._id,
+        platform,
+        lastRegisteredAt: new Date(),
+      },
+    },
+    { new: true, upsert: true, runValidators: true }
+  );
+
+  res.json({
+    success: true,
+    data: { registered: true },
+  });
+});
+
+export const unregisterDeviceToken = asyncHandler(async (req, res) => {
+  const { token } = req.body;
+
+  if (typeof token !== 'string' || !token.trim()) {
+    throw new ApiError(400, 'Valid device token is required');
+  }
+
+  await DeviceToken.deleteOne({
+    user: req.user._id,
+    token: token.trim(),
+  });
+
+  res.json({
+    success: true,
+    data: { unregistered: true },
+  });
 });

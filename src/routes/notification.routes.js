@@ -6,6 +6,8 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', ctrl.listNotifications);
+router.post('/device-token', ctrl.registerDeviceToken);
+router.delete('/device-token', ctrl.unregisterDeviceToken);
 
 // Fixed paths must come before "/:id", or they would be read as an ID
 router.get('/unread-count', ctrl.getUnreadCount);
