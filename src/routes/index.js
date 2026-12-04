@@ -7,6 +7,7 @@ import milestoneRoutes from './milestone.routes.js';
 import attendanceRoutes from './attendance.routes.js';
 import reportRoutes from './report.routes.js';
 import mediaRoutes from './media.routes.js';
+import documentRoutes from './document.routes.js';
 import inventoryRoutes from './inventory.routes.js';
 import financeRoutes from './finance.routes.js';
 import wageRoutes from './wage.routes.js';
@@ -37,6 +38,7 @@ router.use('/projects', projectRoutes);
 router.use('/attendance', attendanceRoutes);
 router.use('/reports', reportRoutes);
 router.use('/media', mediaRoutes);
+router.use('/documents', documentRoutes);
 router.use('/', wageRoutes); // /wages, /worker-payments, /disputes, /workers
 router.use('/dashboard', dashboardRoutes);
 router.use('/notifications', notificationRoutes);
