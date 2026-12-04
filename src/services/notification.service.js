@@ -12,6 +12,14 @@ async function sendPushNotifications(userIds, payload) {
     const devices = await DeviceToken.find({
       user: { $in: userIds },
     });
+    console.log('========== PUSH DEBUG ==========');
+console.log('Target users:', userIds.map(String));
+console.log('Devices found:', devices.length);
+console.log(
+  'Valid Expo tokens:',
+  devices.filter((d) => Expo.isExpoPushToken(d.token)).length
+);
+console.log('================================');
 
     const messages = devices
       .filter((device) => Expo.isExpoPushToken(device.token))
@@ -78,6 +86,8 @@ export async function notifyUsers(userIds, payload, { exclude } = {}) {
       .map((result) => result.value);
 
     await sendPushNotifications(successfulUserIds, payload);
+    console.log('Notification users:', ids.length);
+console.log('Successfully saved notifications:', successfulUserIds.length);
   } catch (err) {
     console.error('⚠️ Notification failed:', err.message);
   }
